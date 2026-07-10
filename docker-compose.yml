@@ -1,0 +1,49 @@
+version: "3.8"
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg14
+    environment:
+      - POSTGRES_USER=iot_user
+      - POSTGRES_PASSWORD=change_me
+      - POSTGRES_DB=iot
+    volumes:
+      - timescale-data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - elas_net
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    env_file: ./api/.env
+    networks:
+      - elas_net
+
+  nginx:
+    image: nginx:stable
+    restart: unless-stopped
+    depends_on:
+      - api
+    volumes:
+      - ./nginx/nginx.tunnel.conf:/etc/nginx/nginx.conf:ro
+      - ./static:/var/www/static:ro
+    networks:
+      - elas_net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    command: tunnel --config /etc/cloudflared/config.yml run
+    networks:
+      - elas_net
+
+volumes:
+  timescale-data:
+
+networks:
+  elas_net:
+    driver: bridge

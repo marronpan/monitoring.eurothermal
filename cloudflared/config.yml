@@ -1,0 +1,7 @@
+tunnel: <TUNNEL_ID>  # ganti dengan tunnel id yang dibuat
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: coba.com
+    service: http://nginx:80
+  - service: http_status:404

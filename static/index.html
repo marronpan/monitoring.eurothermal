@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>ELAS - Dashboard (MVP)</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 700px; margin:auto; }
+    .card { border:1px solid #ddd; padding: 16px; border-radius:8px; margin-bottom:12px; }
+    .big { font-size: 2rem; font-weight: bold; }
+    .btn { padding:8px 12px; border-radius:6px; background:#1976d2; color:white; border:none; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <h1>ELAS - Eurotherm Dashboard (MVP)</h1>
+
+  <div class="card">
+    <div>PV (Process Value): <span id="pv" class="big">--</span> °C</div>
+    <div>SP (Set Point): <span id="sp" class="big">--</span> °C</div>
+    <div>OUTPUT: <span id="output" class="big">--</span></div>
+  </div>
+
+  <div class="card">
+    <label>Set SP: <input id="spinput" type="number" step="0.1" /></label>
+    <button id="setbtn" class="btn">Set</button>
+    <div id="setres"></div>
+  </div>
+
+  <script>
+    const pvEl = document.getElementById('pv');
+    const spEl = document.getElementById('sp');
+    const outEl = document.getElementById('output');
+    const setBtn = document.getElementById('setbtn');
+    const spInput = document.getElementById('spinput');
+    const setRes = document.getElementById('setres');
+
+    // load initial reading
+    async function load() {
+      try {
+        const r = await fetch('/api/reading');
+        const j = await r.json();
+        pvEl.textContent = j.pv ?? '--';
+        spEl.textContent = j.sp ?? '--';
+        outEl.textContent = j.output ? 'ON' : 'OFF';
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    load();
+
+    // WebSocket live updates
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = () => console.log('ws open');
+    ws.onmessage = (ev) => {
+      const d = JSON.parse(ev.data);
+      pvEl.textContent = d.pv;
+      spEl.textContent = d.sp;
+      outEl.textContent = d.output ? 'ON' : 'OFF';
+    };
+    ws.onclose = () => console.log('ws closed');
+
+    setBtn.addEventListener('click', async () => {
+      const sp = parseFloat(spInput.value);
+      if (Number.isNaN(sp)) return alert('Masukkan angka SP');
+      setRes.textContent = 'Sending...';
+      try {
+        const res = await fetch('/api/set_sp', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({sp})
+        });
+        const j = await res.json();
+        if (res.ok) {
+          setRes.textContent = 'OK set to ' + j.sp;
+        } else {
+          setRes.textContent = 'Error: ' + j.error || JSON.stringify(j);
+        }
+      } catch (e) {
+        setRes.textContent = 'Request failed';
+      }
+    });
+
+    // prevent WebSocket from closing by sending ping
+    setInterval(()=>{ if(ws.readyState===1) ws.send('ping'); }, 20000);
+  </script>
+</body>
+</html>
